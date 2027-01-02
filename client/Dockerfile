@@ -17,10 +17,17 @@ RUN npm run build
 
 # Stage 2: Runtime ringan berbasis Nginx untuk menyajikan file statis hasil build.
 # Node.js, npm, TypeScript, dan devDependencies tidak ikut ke image akhir.
-FROM nginx:stable-alpine AS runtime
+FROM nginx:1.30.9-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce AS runtime
 
-# Hapus halaman bawaan Nginx agar hanya aset BeamP2P yang tersedia.
-RUN rm -rf /usr/share/nginx/html/*
+# Batasi hak tulis Nginx ke direktori kerja, bukan aset atau konfigurasi.
+RUN apk add --no-cache --upgrade \
+    'busybox>=1.37.0-r35' 'busybox-binsh>=1.37.0-r35' 'ssl_client>=1.37.0-r35' 'zlib>=1.4-r0' \
+    && command -v wget \
+    && rm -rf /usr/share/nginx/html/* \
+    && mkdir -p /run/nginx /var/cache/nginx \
+    && chown nginx:nginx /run/nginx /var/cache/nginx \
+    && chmod 700 /run/nginx /var/cache/nginx \
+    && sed -i -e '/^user /d' -e 's|/run/nginx.pid|/run/nginx/nginx.pid|' /etc/nginx/nginx.conf
 
 # Salin hasil build produksi dari stage builder ke document root Nginx.
 COPY --from=builder /app/dist /usr/share/nginx/html
@@ -28,7 +35,10 @@ COPY --from=builder /app/dist /usr/share/nginx/html
 # Salin konfigurasi virtual host & reverse proxy BeamP2P.
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 
-EXPOSE 80
+USER nginx
+EXPOSE 8080
+HEALTHCHECK --interval=10s --timeout=5s --start-period=5s --retries=3 \
+    CMD ["wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/index.html"]
 
 # Jalankan Nginx di foreground agar Docker dapat memantau proses utama container.
 CMD ["nginx", "-g", "daemon off;"]

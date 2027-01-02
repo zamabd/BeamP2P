@@ -7,7 +7,7 @@
 Pada PR menuju main, push ke main atau pemicu manual, job Docker integration + Chromium menunggu backend dan frontend lulus. Runner Ubuntu baru memakai Node 22 dan `compose.yaml` dari akar repo. Tidak perlu kredensial cloud, registry tujuan atau deployment.
 
 1. Validasi daemon, plugin Compose dan konfigurasi. Build kedua image lokal. Tunggu maksimal 90 detik untuk startup.
-2. [Skrip Node](../../scripts/ci/docker-check.mjs) memeriksa kedua service berjalan, backend healthy, UID efektif PID 1 bukan nol, serta tidak ada port backend yang dipublikasikan.
+2. [Skrip Node](../../scripts/ci/docker-check.mjs) memeriksa kedua service berjalan dan healthy, UID efektif PID 1 masing-masing bukan nol, serta tidak ada port backend yang dipublikasikan.
 3. Jalankan `nginx -t` dan GET dari frontend ke `http://backend:8080/healthz`. Keberhasilan GET dengan nama service sekaligus membuktikan resolusi nama dan konektivitas.
 4. Dari runner, GET `http://127.0.0.1:8081/healthz` harus menghasilkan 200 dan JSON `{"status":"ok"}`. GET halaman utama serta referensi JS/CSS Vite harus menghasilkan 200, tipe konten sesuai dan isi tidak kosong. Minimal satu JS wajib ada.
 5. Instal paket dan Chromium lalu jalankan E2E pada stack yang sama. Hanya frontend menerbitkan port. Jalur WebSocket `/ws` memerlukan pengujian browser tersendiri. GET kesehatan tidak membuktikan upgrade WebSocket atau transfer P2P.

@@ -424,7 +424,7 @@ flowchart TD
 
 | Service | Runtime | Internal Port | Host Port |
 |---|---|---|---|
-| frontend | Nginx | 80 | 8081 |
+| frontend | Nginx | 8080 | 8081 |
 | backend | Go / Alpine Linux | 8080 | Internal only |
 
 The backend is accessible through the Docker network and is not directly published to the host.

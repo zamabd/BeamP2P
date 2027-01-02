@@ -49,10 +49,12 @@ async function verify() {
   const running = compose('ps', '--status', 'running', '--services').split(/\r?\n/);
   for (const name of ['backend', 'frontend']) assert.ok(running.includes(name), name + ' not running');
   const id = compose('ps', '-q', 'backend');
-  assert.equal(inspect(id, '{{.State.Health.Status}}'), 'healthy');
   assert.equal(docker('port', id), '', 'backend has published ports');
-  const status = compose('exec', '-T', 'backend', 'cat', '/proc/1/status');
-  assert.match(status.split('\n').find(line => line.startsWith('Uid:')) || '', /^Uid:\s+\d+\s+[1-9]\d*\b/, 'PID 1 must have non-root effective UID');
+  for (const name of ['backend', 'frontend']) {
+    assert.equal(inspect(compose('ps', '-q', name), '{{.State.Health.Status}}'), 'healthy', name);
+    const status = compose('exec', '-T', name, 'cat', '/proc/1/status');
+    assert.match(status, /^Uid:\s+\d+\s+[1-9]\d*\b/m, name + ' PID 1 must have non-root effective UID');
+  }
   inside('nginx', '-t');
   health(inside('wget', '-T', '5', '-qO-', 'http://backend:8080/healthz'), 'Docker DNS + backend');
   console.log('Containers, backend isolation, Nginx and internal HTTP OK');
