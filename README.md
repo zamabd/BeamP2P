@@ -1,6 +1,6 @@
 # BeamP2P
 
-[![CI](https://github.com/azzam528/BeamP2P/actions/workflows/ci.yml/badge.svg)](https://github.com/azzam528/BeamP2P/actions/workflows/ci.yml)
+[![CI](https://github.com/zamabd/BeamP2P/actions/workflows/ci.yml/badge.svg)](https://github.com/zamabd/BeamP2P/actions/workflows/ci.yml)
 ![Go](https://img.shields.io/badge/Go-1.27-00ADD8?logo=go&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)
 ![WebRTC](https://img.shields.io/badge/WebRTC-333333?logo=webrtc&logoColor=white)
@@ -302,7 +302,7 @@ For native development:
 ### Clone the Repository
 
 ```bash
-git clone https://github.com/azzam528/BeamP2P.git
+git clone https://github.com/zamabd/BeamP2P.git
 cd BeamP2P
 ```
 
@@ -776,7 +776,7 @@ flowchart TD
 
 Docker integration testing and Playwright execution are available for local validation and planned for integration into the CI workflow.
 
-- [GitHub Actions](https://github.com/azzam528/BeamP2P/actions)
+- [GitHub Actions](https://github.com/zamabd/BeamP2P/actions)
 - [CI Workflow](.github/workflows/ci.yml)
 - [CI Documentation](docs/ci-pipeline.md)
 
@@ -1085,8 +1085,8 @@ The long-term goal is to build a reliable, privacy-conscious, and maintainable p
 
 **Muhamad Abdulloh Azzam**
 
-- GitHub: [@azzam528](https://github.com/azzam528)
-- Repository: [BeamP2P](https://github.com/azzam528/BeamP2P)
+- GitHub: [@zamabd](https://github.com/zamabd)
+- Repository: [BeamP2P](https://github.com/zamabd/BeamP2P)
 
 ---
 
