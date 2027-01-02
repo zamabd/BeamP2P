@@ -99,6 +99,16 @@ function record(kind, item, location) {
   })
 }
 
+// Use the same cache and registry order for the preflight and the scan.
+// A successful download can still contain an overdue upstream snapshot.
+function prepareDatabase() {
+  stage = 'Database update'
+  const sources = ['--db-repository', 'ghcr.io/aquasecurity/trivy-db:2',
+    '--db-repository', 'mirror.gcr.io/aquasec/trivy-db:2']
+  run('trivy', ['fs', '--download-db-only', '--no-progress', '--timeout', '8m', '--config=', ...sources])
+  return sources
+}
+
 function trivy() {
   const image = contexts.has(target)
   const config = target === 'config'
@@ -120,6 +130,7 @@ function trivy() {
     if (!config) args.push('--scanners', 'vuln', '--include-dev-deps')
     args.push('.')
   }
+  if (!config) args.splice(1, 0, ...prepareDatabase())
   stage = 'Trivy ' + target
   const data = parse(run('trivy', args))
   const rows = data.Results
@@ -142,10 +153,15 @@ function trivy() {
   if (!config) {
     stage = 'Database metadata'
     const db = parse(run('trivy', ['version', '--format', 'json'])).VulnerabilityDB
-    if (!Number.isFinite(Date.parse(db?.UpdatedAt)) || !Number.isFinite(Date.parse(db?.NextUpdate))) {
+    if (![db?.UpdatedAt, db?.NextUpdate, db?.DownloadedAt].every(value => Number.isFinite(Date.parse(value)))) {
       throw Error('Missing vulnerability database metadata.')
     }
-    database = { updated: new Date(db.UpdatedAt).toISOString(), overdue: Date.parse(db.NextUpdate) < Date.now() }
+    database = {
+      updated: new Date(db.UpdatedAt).toISOString(),
+      downloaded: new Date(db.DownloadedAt).toISOString(),
+      nextUpdate: new Date(db.NextUpdate).toISOString(),
+      overdue: Date.parse(db.NextUpdate) < Date.now()
+    }
   }
 }
 
@@ -163,7 +179,8 @@ const review = findings.filter(f => f.fixAvailable === false && ['HIGH', 'CRITIC
 const summary = [
   `### ${scanner} / ${target} — ${status}`,
   error ? `${stage}: ${error} Counts may be incomplete.` : 'Scan completed.',
-  ...(database ? [`DB: ${database.updated}${database.overdue ? ' — refresh overdue, retry and verify mirror freshness.' : ''}`] : []),
+  ...(database ? [`DB: ${database.updated} | Downloaded: ${database.downloaded} | Next update: ${database.nextUpdate}`,
+    ...(database.overdue ? ['**DB overdue** — verify upstream publication and rescan when refreshed.'] : [])] : []),
   `Findings: ${findings.length} | Blocking: ${blocking} | Non-blocking: ${findings.length - blocking}`,
   Object.entries(counts).map(([level, n]) => level + ': ' + n).join(' | '),
   `Secrets (unrated): ${findings.filter(f => f.kind === 'secret').length}`,

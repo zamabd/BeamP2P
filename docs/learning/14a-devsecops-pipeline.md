@@ -74,7 +74,7 @@ Image seperti resep yang sudah diwujudkan menjadi sistem berkas beserta pengatur
 2. Frontend menjalankan npm dan Vite di tahap Node. Tahap akhir membawa aset hasil build dan konfigurasi ke Nginx Alpine. Dependensi pengembangan masih berpengaruh saat build meski hilang dari image akhir.
 3. Runtime minimal mengurangi jumlah alat dan paket OS yang perlu dirawat. Perpustakaan sistem dan program seperti Nginx tetap dapat memiliki kerentanan.
 4. Linux mengidentifikasi root dengan UID 0. Hak proses root di container bergantung pula pada namespace, capability dan mount. Batasi hak dan direktori tulis. Menambahkan USER sembarangan dapat membuat Nginx gagal membuka port atau menulis PID. Uji ulang.
-5. `127.0.0.1:8081:80` meneruskan koneksi dari loopback host port 8081 ke port 80 frontend. Di bridge Compose, frontend dapat mencari nama `backend` lewat DNS internal dan membuka TCP ke port 8080. `EXPOSE` mendokumentasikan port. Publikasi ke host ditentukan terpisah.
+5. `127.0.0.1:8081:8080` meneruskan koneksi dari loopback host port 8081 ke port 8080 frontend. Di bridge Compose, frontend dapat mencari nama `backend` lewat DNS internal dan membuka TCP ke port 8080. `EXPOSE` mendokumentasikan port. Publikasi ke host ditentukan terpisah.
 6. Periksa penggunaan privileged, mount direktori host, socket Docker, port yang terikat ke semua antarmuka, izin tulis dan akses antarservice. Scanner Dockerfile tidak melihat semua pengaturan saat container hidup.
 
 Jika penerbit Alpine merilis patch, image lokal lama tetap berisi berkas lama. Build dengan `--pull` meminta Docker memeriksa versi dasar di registry. Lakukan scan lagi, uji integrasi dan bandingkan hasil. Perintah ini tidak menjamin paket yang dikunci ikut berubah.
@@ -165,14 +165,15 @@ Nomor berikut mengikuti [security.yml](../../.github/workflows/security.yml) fas
 |---|---|
 | 59–60 | Langkah pemindaian memiliki `id: gate` untuk mengecek apakah pemeriksaan dijalankan. |
 | 61–63 | `env` khusus langkah menerima `BASE_SHA` dari commit tujuan dan `HEAD_SHA` dari commit ujung PR. Pada push biasa keduanya kosong. Input masuk sebagai data, lalu diperiksa sebelum diberikan ke Git. |
-| 64 | Setiap step baru mulai lagi dari akar workspace. `node` menjalankan modul `scripts/security/scan.mjs` dengan satu argumen target. Tanda kutip menjaga argumen utuh. Node sudah tersedia di runner. |
-| 66–67 | `if` memakai `failure()` dan `steps.gate.outcome == 'skipped'` untuk melaporkan kegagalan sebelum scan, misalnya checksum salah. |
-| 68 | `echo` menambahkan pesan tetap dan `steps.install.outcome` ke berkas Markdown `GITHUB_STEP_SUMMARY` yang ditampilkan di halaman run. |
-| 70–71 | Syarat `!cancelled()` berarti run tidak dibatalkan. `!= 'skipped'` berarti gate sempat dijalankan. Kondisi eksplisit ini juga mengizinkan unggah setelah BLOCK atau ERROR. Tanda kutip menjaga tanda seru dari interpretasi YAML. |
-| 72–73 | `uses` memanggil actions/upload-artifact v7.0.2 dengan SHA tetap. `with` membawa inputnya. |
-| 74 | `name` artifact berisi target dan `github.run_attempt` agar percobaan ulang memiliki nama tersendiri. |
-| 75 | `path` hanya menunjuk JSON yang sudah disaring di `runner.temp`, setara dengan `RUNNER_TEMP` pada proses. |
-| 76–77 | `retention-days: 3` membatasi penyimpanan. `if-no-files-found: error` menggagalkan upload bila laporan yang wajib ada hilang. |
+| 64 | `TRIVY_CACHE_DIR` memisahkan cache per target di folder sementara runner. Job baru tidak memakai cache PR sebelumnya. |
+| 65 | Setiap step baru mulai lagi dari akar workspace. `node` menjalankan modul `scripts/security/scan.mjs` dengan satu argumen target. Tanda kutip menjaga argumen utuh. Node sudah tersedia di runner. |
+| 67–68 | `if` memakai `failure()` dan `steps.gate.outcome == 'skipped'` untuk melaporkan kegagalan sebelum scan, misalnya checksum salah. |
+| 69 | `echo` menambahkan pesan tetap dan `steps.install.outcome` ke berkas Markdown `GITHUB_STEP_SUMMARY` yang ditampilkan di halaman run. |
+| 71–72 | Syarat `!cancelled()` berarti run tidak dibatalkan. `!= 'skipped'` berarti gate sempat dijalankan. Kondisi eksplisit ini juga mengizinkan unggah setelah BLOCK atau ERROR. Tanda kutip menjaga tanda seru dari interpretasi YAML. |
+| 73–74 | `uses` memanggil actions/upload-artifact v7.0.2 dengan SHA tetap. `with` membawa inputnya. |
+| 75 | `name` artifact berisi target dan `github.run_attempt` agar percobaan ulang memiliki nama tersendiri. |
+| 76 | `path` hanya menunjuk JSON yang sudah disaring di `runner.temp`, setara dengan `RUNNER_TEMP` pada proses. |
+| 77–78 | `retention-days: 3` membatasi penyimpanan. `if-no-files-found: error` menggagalkan upload bila laporan yang wajib ada hilang. |
 
 ### Apa yang terjadi di dalam scan.mjs?
 
@@ -183,7 +184,7 @@ Bagi pembaca Python, `spawnSync` mirip memanggil proses lain lalu menunggu sampa
 3. **Trivy bersama** — `--format json` memilih format data. `--exit-code 0` membiarkan program membaca semua temuan sebelum menilai kebijakan. Error eksekusi tetap menghasilkan kode gagal. `--ignorefile=` menonaktifkan pemuatan daftar pengabaian, `--config=` mengosongkan jalur konfigurasi lokal dan `--timeout 8m` membatasi durasi scanner. `--skip-dirs` diulang pada fs dan config untuk melewati hasil build, cache dan keluaran tes yang tercantum dalam skrip.
 4. **Filesystem** — `fs --scanners vuln --include-dev-deps` meminta pemeriksaan kerentanan termasuk paket pengembangan npm. **Konfigurasi** — `config` menjalankan aturan IaC dari root. Skrip menolak laporan kosong atau hilangnya satu target wajib. Pada Dockerfile, status FAIL dihitung sebagai temuan.
 5. **Image** — `docker build --pull -t beamp2p-backend:security server` meminta base image terkini, memberi tag melalui `-t` dan menggunakan folder server sebagai konteks. Frontend mengganti nama tag dan memakai folder client. Docker mencari Dockerfile relatif terhadap konteks. `trivy image --image-src docker` hanya membaca Docker lokal. `--scanners vuln,misconfig` memilih pemeriksaan paket dan konfigurasi, `--image-config-scanners misconfig,secret` memeriksa konfigurasi image termasuk indikasi kredensial. Harus ada hasil paket OS untuk runtime Alpine saat ini.
-6. **Basis data** — `trivy version --format json` memberi waktu pembaruan dalam bentuk yang dapat dibaca Node. Program membandingkan NextUpdate dengan jam runner. Untuk target config saja tidak diperlukan DB kerentanan.
+6. **Basis data** — Sebelum scan, `trivy fs --download-db-only` memeriksa pembaruan tanpa memindai berkas. Opsi `--db-repository` diulang untuk memilih GHCR lalu mirror GCR jika pengambilan gagal. `--no-progress` menyembunyikan indikator unduhan. Bandingkan waktu unduh dengan tanggal penerbitan karena snapshot yang baru diunduh bisa sudah lama. `trivy version --format json` memberi waktu pembaruan dalam bentuk yang dapat dibaca Node. Program membandingkan NextUpdate dengan jam runner. Untuk target config saja tidak diperlukan DB kerentanan.
 7. **Keputusan** — adanya secret, konfigurasi HIGH/CRITICAL atau kerentanan HIGH/CRITICAL dengan versi perbaikan menghasilkan BLOCK (1). Tanpa pemblokir hasilnya PASS (0). Kegagalan menjalankan alat atau memproses laporan menghasilkan ERROR (2). Nilai ini berlaku untuk pembungkus Node. Tahap instalasi atau unggahan memiliki status sendiri. Keberhasilan upload tidak menghapus kegagalan gate.
 
 ## 8. Praktikum PowerShell
@@ -263,7 +264,7 @@ $LASTEXITCODE
 Dari root, ganti argumen posisi untuk memilih mode tanpa perlu memasang npm terlebih dahulu.
 
 1. `filesystem` membaca manifest. Contoh `Trivy / filesystem — PASS`, `HIGH: 0`, kode `0`. Lihat tanggal DB. Jika unduhan gagal, periksa konektivitas registry dan coba ulang. Bila target hilang, pastikan checkout lengkap dan nama manifest sesuai.
-2. `config` membaca Dockerfile. Contoh `Trivy / config — BLOCK`, `HIGH: 1`, `LOW: 2`, kode `1`. Ini contoh scanner berhasil dijalankan dan mendeteksi konfigurasi yang perlu diperbaiki. Jika ERROR, periksa versi Trivy dan kedua Dockerfile.
+2. `config` membaca Dockerfile. Contoh sebelum perbaikan PR #23 `Trivy / config — BLOCK`, `HIGH: 1`, `LOW: 2`, kode `1`. Ini contoh scanner berhasil dijalankan dan mendeteksi konfigurasi yang perlu diperbaiki. Jika ERROR, periksa versi Trivy dan kedua Dockerfile.
 3. Baca kode setelah setiap perintah agar hasil kedua tidak menimpa informasi tentang perintah pertama.
 
 ```powershell

@@ -9,7 +9,7 @@ Dokumen ini menjelaskan arsitektur [`compose.yaml`](../../compose.yaml), kontrak
 | Komponen | Service Name | Build Context | Port Internal | Binding Host | Keterangan |
 | --- | --- | --- | --- | --- | --- |
 | Backend (Go signaling) | `backend` | `./server` | `8080` | *(tidak dipublikasikan)* | Hanya dapat dijangkau dari dalam network internal `beamp2p` |
-| Frontend (Nginx + Vite dist) | `frontend` | `./client` | `80` | `127.0.0.1:8081` | Satu-satunya pintu masuk dari browser di mesin host |
+| Frontend (Nginx + Vite dist) | `frontend` | `./client` | `8080` | `127.0.0.1:8081` | Satu-satunya pintu masuk dari browser di mesin host |
 
 Browser **tidak pernah** perlu menyelesaikan hostname `backend`. Semua koneksi browser menuju `http://localhost:8081` atau `http://127.0.0.1:8081` (same-origin):
 - HTML/CSS/JS dilayani langsung oleh Nginx.
@@ -68,14 +68,9 @@ Implikasi pentingnya:
 
 ## 4. Healthcheck & Startup Order
 
-```yaml
-healthcheck:
-  test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
-  interval: 10s
-  timeout: 5s
-  retries: 3
-  start_period: 5s
-```
+Compose mewarisi HEALTHCHECK kedua Dockerfile. Masing-masing memakai wget bawaan, interval 10 detik, timeout 5 detik, tiga percobaan dan masa awal 5 detik. Kedua container dapat memakai port 8080 karena ruang jaringan masing-masing terpisah.
+
+- Nginx berjalan sebagai pengguna `nginx` dan menguji `/index.html` lokal. Pemeriksaan ini mengisolasi kesehatan frontend dari backend.
 
 - Memakai `GET` (bukan `--spider` / `HEAD`) agar tepat memverifikasi handler `GET /healthz`.
 - Memakai `127.0.0.1:8080` karena perintah healthcheck dieksekusi **di dalam** container `backend` sendiri.
@@ -102,7 +97,7 @@ Branch `docker-frontend` tidak menyertakan `server/Dockerfile` karena sedang dik
 4. **Pastikan port backend tidak terpublikasi ke host:**
    ```bash
    docker compose port backend 8080   # harus gagal / kosong
-   docker compose port frontend 80    # harus 127.0.0.1:8081
+   docker compose port frontend 8080  # harus 127.0.0.1:8081
    ```
 5. **Uji healthcheck via Nginx:**
    ```bash

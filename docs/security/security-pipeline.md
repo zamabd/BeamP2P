@@ -24,7 +24,7 @@ Trivy melewati `.git`, dependensi terpasang, dist, cache Vite, coverage klien, l
 
 1. Periksa `privileged`, kapabilitas, host network, bind mount, Docker socket, user, akses tulis dan pembatasan sumber daya. Saat ini kedua service berbagi bridge, tanpa mount host atau privileged. Belum ada read-only root filesystem atau batas CPU/memori eksplisit.
 2. Hanya frontend dipublikasikan di `127.0.0.1:8081`. Backend mendengarkan port 8080 dalam jaringan. `EXPOSE` sendiri tidak memublikasikan port. Periksa ulang perubahan bind, origin, proxy tepercaya dan isolasi antarservice.
-3. Backend memakai UID 10001 dan healthcheck Compose. Frontend mewarisi user image Nginx. Tinjau master, worker, port dan izin direktori cache/PID secara terpisah. Hindari nilai rahasia pada ENV, ARG, layer atau YAML. Gunakan mekanisme injeksi saat runtime di lingkungan deployment.
+3. Backend memakai UID 10001. Frontend memakai user nginx dengan PID di `/run/nginx` dan berkas sementara di `/var/cache/nginx`. Keduanya mendengar di port 8080 dalam container masing-masing dan memiliki HEALTHCHECK. Hindari nilai rahasia pada ENV, ARG, layer atau YAML.
 4. `docker compose config --quiet` memvalidasi bentuk dan interpolasi. CI integrasi menguji UID backend, port dan koneksi aktual. Keduanya tidak menggantikan tinjauan keamanan Compose.
 
 ## Kebijakan awal
@@ -40,7 +40,15 @@ Trivy melewati `.git`, dependensi terpasang, dist, cache Vite, coverage klien, l
 
 `FixedVersion` menunjukkan informasi yang tersedia dari vendor. Versi kosong bisa berarti belum diketahui, paket sudah EOL atau vendor belum menyediakan patch. Versi terisi bisa memerlukan migrasi besar. Tingkat vendor, hasil distribusi yang melakukan backport dan skor umum dapat berbeda. Hitungan per kemunculan, bukan CVE unik. Tidak ada filter `--ignore-unfixed`, baseline atau pengecualian aktif.
 
-Trivy memeriksa pembaruan DB secara normal dan memakai bundle aturan konfigurasi yang tersedia (dapat menggunakan aturan bawaan ketika update gagal). Tidak ada cache Actions lintas PR. Cache lokal Trivy mengikuti masa berlaku internal. Data `database.updated` dan `overdue` membantu mendeteksi mirror tertinggal. Snapshot lewat `NextUpdate` menghasilkan peringatan, meski scan dapat selesai. Ulangi dengan sumber resmi yang segar sebelum mengandalkan hasil. Kegagalan fatal pengambilan DB menghasilkan ERROR.
+Sebelum scan kerentanan, Trivy menjalankan `fs --download-db-only` dengan GHCR sebagai sumber utama dan mirror GCR sebagai cadangan jika pengambilan gagal. Perintah ini mengikuti aturan kedaluwarsa Trivy. Setiap job mendapat direktori sementara baru tanpa pemulihan cache Actions. Scan memakai direktori dan urutan sumber yang sama. Bundle pemeriksaan konfigurasi diperbarui terpisah.
+
+Bandingkan `database.downloaded` (waktu pengambilan lokal), `updated` (waktu publikasi) dan `nextUpdate` (jadwal berikutnya). Jika `overdue` tetap benar setelah unduhan baru, penerbit atau mirror mungkin belum menyediakan snapshot baru. Peringatan tetap terlihat dan kegagalan pengambilan fatal menghasilkan ERROR. Untuk menguji cache kosong secara lokal, arahkan `$env:TRIVY_CACHE_DIR` ke direktori kosong baru sebelum menjalankan skrip. Jangan mengubah metadata waktu secara manual.
+
+## Pemeliharaan runtime
+
+Digest runtime menetapkan isi image dasar. Versi minimum APK mengizinkan patch berikutnya dalam cabang Alpine yang sama. Build dapat berubah ketika indeks APK diperbarui. Saat memperbarui digest, tinjau versi Alpine, nama paket, jalur PID Nginx dan hasil scan ulang. Gunakan build tanpa cache untuk menyegarkan lapisan APK lokal jika perlu. Runner baru tidak memulihkan cache Docker dari job lain.
+
+Pada PR #23, tiga paket dari sumber BusyBox (`busybox`, `busybox-binsh`, `ssl_client`) memerlukan setidaknya 1.37.0-r35. Dua pustaka OpenSSL backend (`libcrypto3`, `libssl3`) memerlukan 3.5.10-r0. Frontend sudah memuat versi OpenSSL itu. Kedua runtime juga memerlukan zlib 1.4-r0. Temuan dihitung per paket dan CVE sehingga satu pembaruan sumber bisa menyelesaikan beberapa baris.
 
 ## Akses dan rantai pasok
 
@@ -74,7 +82,7 @@ Periksa `$LASTEXITCODE` segera setelah setiap perintah. Lokal `secrets` memeriks
 
 1. **Kredensial** — segera cabut di penerbit, buat pengganti berhak minimum, ganti di konsumen, cek log akses dan sesi sejak awal paparan. Informasikan penanggung jawab secara privat. Hapus isi sensitif dari sumber, log, cache dan artefak yang dapat dijangkau. Koordinasikan pembersihan riwayat, fork dan clone dengan maintainer setelah revokasi. Jangan menulis ulang riwayat otomatis. Riwayat lama tetap dapat memblokir full scan setelah rotasi.
 2. **False positive** — verifikasi konteks dan versi aktual tanpa mencoba menggunakan kredensial. Periksa advisori vendor, backport, tahap builder dan keterjangkauan kode. Reproduksi privat. Ajukan review terpisah dengan ID, alasan dan bukti aman, cakupan sekecil mungkin, pemilik, tanggal review atau kedaluwarsa dan saran remediasi. Uji bahwa kasus lain tetap terdeteksi. Cabut pengecualian ketika kedaluwarsa. Jangan abaikan direktori atau seluruh kelas temuan.
-3. **Konfigurasi** — DS-0002 pada frontend perlu desain Nginx non-root termasuk port dengar, direktori tulis dan proxy. DS-0026 meminta HEALTHCHECK di image. Bedakan dari probe backend Compose. Tinjau perubahan terpisah bersama tes integrasi dan browser.
+3. **Konfigurasi** — jika DS-0002 atau DS-0026 muncul kembali, periksa USER dan HEALTHCHECK pada tahap akhir, izin direktori PID/cache, lalu jalankan integrasi dan browser. Compose mewarisi probe kedua image.
 4. **Setup / izin** — periksa checkout, persetujuan fork, kebijakan Actions, PATH dan digest. Hentikan penggunaan aset bila hash berubah. Jangan mengganti hash tanpa verifikasi.
 5. **DB / jaringan** — periksa waktu mesin, DNS, proxy, TLS, rate limit, ruang disk dan akses registry. Ulangi setelah layanan pulih. Pembedaan pesan error berdasarkan pola stderr bersifat perkiraan. Bila ambigu, reproduksi lokal di lingkungan privat.
 6. **Build / scanner** — cek daemon Linux, akses Docker, versi alat, ketersediaan tag dasar, manifest dan konteks. Batas buffer 64 MiB melindungi runner. Keluaran terlalu besar, timeout dan perubahan skema perlu investigasi. Jika setup gagal sebelum scanner, gunakan log langkah yang gagal.

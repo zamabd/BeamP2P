@@ -10,12 +10,6 @@ services:
       # CIDR atau hostname). Tanpa IP container hardcoded, Go memakai IP koneksi
       # TCP container frontend sehingga tidak mempercayai header spoofing dari luar.
       # Konsekuensinya: semua klien di balik Nginx berbagi satu kuota rate limit.
-    healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
-      interval: 10s
-      timeout: 5s
-      retries: 3
-      start_period: 5s
     restart: unless-stopped
     networks:
       - beamp2p
@@ -24,7 +18,7 @@ services:
     build:
       context: ./client
     ports:
-      - "127.0.0.1:8081:80"
+      - "127.0.0.1:8081:8080"
     depends_on:
       backend:
         condition: service_healthy

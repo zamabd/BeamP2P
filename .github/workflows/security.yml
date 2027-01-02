@@ -61,6 +61,7 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          TRIVY_CACHE_DIR: ${{ runner.temp }}/trivy-${{ matrix.target }}
         run: node scripts/security/scan.mjs "$TARGET"
 
       - name: Report setup failure
